@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+whisper-service/.venv/
