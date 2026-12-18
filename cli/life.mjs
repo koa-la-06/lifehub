@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +10,7 @@ const dataDir = process.env.LIFE_DATA_DIR || join(homedir(), "life-hub", "data")
 const pidDir = join(dataDir, ".runtime");
 const appPid = join(pidDir, "app.pid");
 const whisperPid = join(pidDir, "whisper.pid");
-const port = Number(process.env.PORT || 4317);
+const port = Number(process.env.LIFE_PORT || 3000);
 const url = `http://127.0.0.1:${port}`;
 mkdirSync(pidDir, { recursive: true });
 
@@ -55,7 +55,45 @@ if (command === "backup") {
   if (existsSync(join(source, "audio"))) cpSync(join(source, "audio"), join(target, "audio"), { recursive: true });
   console.log(`Backup created at ${target}`); process.exit(0);
 }
-if (command !== "start") { console.log("Usage: life [start|stop|status|backup]"); process.exit(2); }
+if (command === "remind") {
+  const result = spawnSync(process.execPath, [join(project, "cli", "remind.mjs")], { stdio: "inherit", env: { ...process.env, LIFE_DATA_DIR: dataDir } });
+  process.exit(result.status || 0);
+}
+if (command === "setup-reminders") {
+  const script = join(project, "cli", "remind.mjs");
+  const run = (binary, args) => {
+    const result = spawnSync(binary, args, { stdio: "inherit", env: process.env });
+    if (result.status !== 0) process.exit(result.status || 1);
+  };
+  if (process.platform === "linux") {
+    const directory = join(homedir(), ".config", "systemd", "user");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "life-remind.service"), `[Unit]\nDescription=Planner local important-date reminders\n\n[Service]\nType=oneshot\nWorkingDirectory=${project}\nEnvironment=LIFE_DATA_DIR=${dataDir}\nExecStart=${process.execPath} ${script}\n`);
+    writeFileSync(join(directory, "life-remind.timer"), `[Unit]\nDescription=Check Planner reminders daily and after login\n\n[Timer]\nOnCalendar=*-*-* 09:00:00\nOnStartupSec=2min\nPersistent=true\nUnit=life-remind.service\n\n[Install]\nWantedBy=timers.target\n`);
+    run("systemctl", ["--user", "daemon-reload"]);
+    run("systemctl", ["--user", "enable", "--now", "life-remind.timer"]);
+    console.log("Installed a systemd user timer for 09:00 and after login. Missed reminders catch up at the next run.");
+  } else if (process.platform === "darwin") {
+    const directory = join(homedir(), "Library", "LaunchAgents");
+    mkdirSync(directory, { recursive: true });
+    const plist = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>local.lifehub.reminders</string><key>ProgramArguments</key><array><string>${process.execPath}</string><string>${script}</string></array><key>EnvironmentVariables</key><dict><key>LIFE_DATA_DIR</key><string>${dataDir}</string></dict><key>RunAtLoad</key><true/><key>StartCalendarInterval</key><dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict></dict></plist>`;
+    const file = join(directory, "local.lifehub.reminders.plist");
+    writeFileSync(file, plist);
+    run("launchctl", ["bootstrap", `gui/${userInfo().uid}`, file]);
+    console.log("Installed a launchd agent for login and 09:00.");
+  } else if (process.platform === "win32") {
+    const commandLine = `"${process.execPath}" "${script}"`;
+    run("schtasks", ["/Create", "/TN", "Planner reminders daily", "/SC", "DAILY", "/ST", "09:00", "/TR", commandLine, "/F"]);
+    run("schtasks", ["/Create", "/TN", "Planner reminders at login", "/SC", "ONLOGON", "/TR", commandLine, "/F"]);
+    console.log("Installed Windows Task Scheduler jobs for 09:00 and login.");
+  } else {
+    console.error(`Unsupported operating system: ${process.platform}`);
+    process.exit(2);
+  }
+  console.log("The laptop must be awake for notifications; missed reminders fire after the next boot or login.");
+  process.exit(0);
+}
+if (command !== "start") { console.log("Usage: life [start|stop|status|backup|remind|setup-reminders]"); process.exit(2); }
 if (alive(appPid)) { startWhisper(); console.log(`Life Hub is already running at ${url}`); browserOpen(url); process.exit(0); }
 if (!existsSync(join(project, ".next", "BUILD_ID"))) {
   console.log("Preparing Life Hub for its first run (building the local app)…");

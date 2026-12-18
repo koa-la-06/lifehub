@@ -7,5 +7,7 @@ data/
 *.db
 *.db-shm
 *.db-wal
+*.tsbuildinfo
 __pycache__/
 whisper-service/.venv/
+Screenshots/

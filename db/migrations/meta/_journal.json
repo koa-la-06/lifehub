@@ -8,6 +8,27 @@
       "when": 1797596484255,
       "tag": "0000_mixed_red_shift",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797599753399,
+      "tag": "0001_big_echo",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797599775871,
+      "tag": "0002_high_sandman",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797600698791,
+      "tag": "0003_living_shen",
+      "breakpoints": true
     }
   ]
 }
